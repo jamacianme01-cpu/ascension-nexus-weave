@@ -306,43 +306,67 @@ export function IndependentEngage() {
           setGovernedStatus("ASCENSION objective submitted to the governed queue. Status: " + submitted.request.status);
           offer("I found your recorded knowledge and submitted the objective to ASCENSION's governed runtime.");
           let terminal = false;
+          let inFlight = false;
+          const stopWatching = () => {
+            terminal = true;
+            if (governedWatch.current) clearInterval(governedWatch.current);
+            governedWatch.current = null;
+          };
           const poll = async () => {
-            if (generation.current !== token) return;
+            if (generation.current !== token || terminal || inFlight) return;
+            inFlight = true;
             try {
               const response = await getGuestObjectiveStatus({ data: { requestId, guestToken } });
               if (generation.current !== token) return;
               const run = response.request;
               if (!run) { setGovernedStatus("Governed submission status unavailable."); return; }
               const stage = run.stage ? " · " + run.stage : "";
+              const runEnded = ["verified", "failed", "rejected"].includes(run.status);
               setGovernedStatus("ASCENSION governed runtime: " + run.status + stage +
                 (run.error ? " · " + run.error.slice(0, 200) : ""));
-              if (["verified", "failed", "rejected"].includes(run.status)) {
-                terminal = true;
-                if (governedWatch.current) clearInterval(governedWatch.current);
-                governedWatch.current = null;
-                if (run.status === "verified") {
-                  try {
-                    const delivered = await getGuestObjectiveDelivery({ data: { requestId, guestToken } });
-                    if (generation.current !== token) return;
-                    const payload = delivered?.status === "completed" ? delivered.response_payload : null;
-                    const actual = payload ? fromGovernedDelivery(payload) : null;
-                    if (actual) {
-                      setResult(actual);
-                      setScreen("spiral");
-                      setGovernedStatus("ASCENSION delivered three pathways and BLEND.");
-                      offer(guideFor(actual));
-                    } else {
-                      setGovernedStatus("ASCENSION verified this objective but its complete pathways and BLEND were not delivered. " +
-                        (delivered?.error || delivered?.status || "Delivery unavailable"));
-                    }
-                  } catch (cause) {
-                    setGovernedStatus("ASCENSION verified this objective but pathway delivery failed: " +
-                      (cause instanceof Error ? cause.message : String(cause)).slice(0, 280));
+              // Delivery is requested on every cycle, never gated on the run being
+              // "verified". The existing delivery projection returns a clearly
+              // labelled unverified draft as soon as the objective is accepted and
+              // switches to the governed result once the runtime verifies it.
+              try {
+                const delivered = await getGuestObjectiveDelivery({ data: { requestId, guestToken } });
+                if (generation.current !== token) return;
+                if (delivered?.status === "completed") {
+                  const payload = delivered.response_payload;
+                  const actual = payload ? fromGovernedDelivery(payload) : null;
+                  if (actual) {
+                    stopWatching();
+                    setResult(actual);
+                    setScreen("spiral");
+                    setGovernedStatus(delivered.source === "governed"
+                      ? "ASCENSION delivered three pathways and BLEND."
+                      : "Three pathways and BLEND delivered as an unverified draft; the governed runtime has not verified them.");
+                    offer(guideFor(actual));
+                  } else {
+                    stopWatching();
+                    setGovernedStatus("Pathways could not be delivered: " +
+                      (delivered.error || delivered.note || "the delivery did not contain three pathways and a BLEND.").slice(0, 280));
                   }
+                } else if (runEnded && delivered?.status === "failed") {
+                  stopWatching();
+                  setGovernedStatus("Pathway delivery failed: " + (delivered.error || "unknown error").slice(0, 280));
+                } else if (delivered?.note) {
+                  setGovernedStatus("ASCENSION governed runtime: " + run.status + stage + " · " + delivered.note.slice(0, 200));
+                }
+              } catch (cause) {
+                if (generation.current === token) {
+                  setGovernedStatus("Pathway delivery failed: " +
+                    (cause instanceof Error ? cause.message : String(cause)).slice(0, 280));
+                  if (runEnded) stopWatching();
                 }
               }
-            } catch {
-              if (generation.current === token) setGovernedStatus("Governed runtime status currently unavailable.");
+              if (runEnded && !terminal) stopWatching();
+            } catch (cause) {
+              if (generation.current === token)
+                setGovernedStatus("Governed runtime status currently unavailable: " +
+                  (cause instanceof Error ? cause.message : String(cause)).slice(0, 200));
+            } finally {
+              inFlight = false;
             }
           };
           await poll();

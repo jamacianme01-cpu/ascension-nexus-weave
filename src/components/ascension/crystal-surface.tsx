@@ -40,6 +40,9 @@ export function CrystalSurface({
   }, [selectedId, design?.title, design?.modelUrl, design?.imageUrl]);
   const highlighted = selectedPart === null ? null : parts[selectedPart] ?? null;
   const hasVisualization = Boolean(design?.modelUrl || design?.imageUrl || design?.blueprintUrl);
+  const screenOpen = Boolean(design && hasVisualization);
+  const threeViews = Boolean(design?.modelUrl);
+  const centerMode: DesignView = view === "imploded" ? "imploded" : view === "assembled" ? "assembled" : "exploded";
   return <div className="ascension-crystals" aria-label="Living intent crystals">
     <div className="ascension-tree-intents" aria-label="Saved intentions on the Tree">
       {crystals.slice(0, 24).map((crystal, index) => { const drafts = crystal.drafts?.length ?? 0; return (
@@ -61,18 +64,30 @@ export function CrystalSurface({
         </button>
       ); })}
     </div>
-    {(working || selectedId || design) && <div className="ascension-held-crystal"
+    {!screenOpen && (working || selectedId || design) && <div className="ascension-held-crystal"
       data-phase={working ? "descending" : "revealed"}
       role="status" aria-label={working ? "The Tree is saving your intent" : "The selected intent crystal is in the groundskeeper's hand"}>
       <span className="ascension-held-crystal-shell" aria-hidden="true"/>
       <span className="ascension-held-crystal-heart" aria-hidden="true"/>
     </div>}
     {design && hasVisualization && <section className="ascension-crystal-reality"
-      aria-label={`Knowledge revealed for ${design.title}`}>
+      data-three-views={threeViews} aria-label={`Knowledge revealed for ${design.title}`}>
       <div className="ascension-crystal-design-view">
-        <V1DesignViewport modelUrl={design.modelUrl} imageUrl={design.imageUrl}
+        {threeViews ? <div className="ascension-inspection-triptych">
+          {([
+            { mode: "blueprint", name: "Blueprint", active: view === "blueprint" },
+            { mode: centerMode, name: "Exploded / Imploded", active: view !== "blueprint" && view !== "dissect" },
+            { mode: "dissect", name: "Dissect", active: view === "dissect" },
+          ] as { mode: DesignView; name: string; active: boolean }[]).map((pane, index) =>
+            <section key={index} className="ascension-inspection-pane" data-active={pane.active} aria-label={pane.name}>
+              <h2>{pane.name}</h2>
+              <V1DesignViewport modelUrl={design.modelUrl} imageUrl={null}
+                blueprintUrl={pane.mode === "blueprint" ? design.blueprintUrl : null} mode={pane.mode}
+                rotateRequest={pane.active ? rotateRequest : 0} zoomRequest={pane.active ? zoomRequest : 0}/>
+            </section>)}
+        </div> : <V1DesignViewport modelUrl={design.modelUrl} imageUrl={design.imageUrl}
           blueprintUrl={design.blueprintUrl} mode={view}
-          rotateRequest={rotateRequest} zoomRequest={zoomRequest}/>
+          rotateRequest={rotateRequest} zoomRequest={zoomRequest}/>}
       </div>
       {parts.length > 0 && <aside className="ascension-crystal-components"
         aria-label="Component labels for the selected pathway">

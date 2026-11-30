@@ -152,3 +152,11 @@ assert.match(ledger, /history.*slice\(-64\)/);
 assert.match(server, /startCrystalEvolutionLoop\(\)/);
 assert.doesNotMatch(evolution, /\bflyctl\b|\bollama\b|create_paid_ai|app_deploy/i);
 console.log("PASS: device-owned encrypted Library Card, optional on-device model, original scene and voice-only crystal flow.");
+
+assert.match(crystal,/!screenOpen && \(working \|\| selectedId \|\| design\)/);
+assert.match(crystal,/const threeViews = Boolean\(design\?\.modelUrl\)/);
+assert.match(crystal,/name: "Blueprint"/);
+assert.match(crystal,/name: "Exploded \/ Imploded"/);
+assert.match(crystal,/name: "Dissect"/);
+assert.match(crystal,/rotateRequest=\{pane\.active \? rotateRequest : 0\}/);
+assert.match(crystalCSS,/ascension-crystal-unfold/);
